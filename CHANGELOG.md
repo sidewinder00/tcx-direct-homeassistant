@@ -2,6 +2,20 @@
 
 All notable changes to Jandy TCX Direct are documented here.
 
+## [0.3.9] - 2026-12-25
+
+### Speed presets
+
+- Read the controller's current preset list immediately before changing the Pool
+  Filtration preset. The TCX stores Pool Filtration, Spa Filtration and Waterfall in
+  one list, so each filtration change also sent Home Assistant's cached Spa and
+  Waterfall speeds. If an app edit had been missed, that could undo it. No such
+  overwrite has been observed; this removes the possibility found in review.
+- Use a read-only WebSocket subscription, then REST if no list arrives within
+  10 seconds. If neither returns a list, report an error and write nothing. Cached
+  presets are never sent. Scheduled speed changes wait for this read.
+- The integration does not write the freeze setpoint or freeze speed.
+
 ## [0.3.8] - 2026-11-20
 
 ### Temperature decoding

@@ -36,6 +36,12 @@ limits. Controller Mode is read-only; the integration does not force a controlle
 out of Service or another non-Auto mode. Equipment commands require reported-state
 confirmation rather than treating a successful network send as success.
 
+Feature speed presets are stored as one list and must be written together. Before
+changing Pool Filtration, the integration reads the current list with a read-only
+subscription, falling back to REST, and changes only that entry. If neither returns a
+list, it sends no preset. An app edit made between that read and the write can still
+be overwritten.
+
 The controller owns priming. Start Pump at Speed coordinates the filtration preset
 and later speed alignment, with cancellation for recognized intervening commands.
 Not every physical-panel override has been characterized. Waterfall-off restoration

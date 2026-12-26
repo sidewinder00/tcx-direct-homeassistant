@@ -25,7 +25,7 @@ TCX Direct connects Home Assistant directly to the iAquaLink/Zodiac cloud. It do
 
 ## Current version
 
-**v0.3.8**
+**v0.3.9**
 
 Release notes and downloads: [GitHub Releases](https://github.com/sidewinder00/tcx-direct-homeassistant/releases).
 Native schedule management remains experimental and disabled by default.
@@ -123,7 +123,9 @@ color selection does not override the reported light-off state.
 
 Pump RPM represents live motor speed, including priming. Pump Manual Speed is a
 separate writable setpoint, while Pool Filtration Preset is the persistent
-filtration setting. Updating that preset preserves the other feature presets.
+filtration setting. The TCX stores its presets as one list, so changing that preset
+also sends Spa Filtration and Waterfall. The current list is read from the controller
+immediately before each write, and nothing is written if it cannot be read.
 Requested RPM and Operating Phase help explain priming and speed transitions.
 
 Waterfall RPM defaults to 2850 RPM. Turning Waterfall on confirms the relay and
@@ -140,7 +142,7 @@ Freeze Protection Setpoint is read-only and reported in °F. Like every TCX
 temperature, `freezeSP` arrives as tenths of a degree Celsius (33 is 37.9 °F, the
 controller's 38 °F threshold).
 
-Integration Version is an enabled diagnostic sensor that displays the installed semantic release, currently `0.3.8`, and remains available when TCX cloud data is unavailable. Its numeric `version_code` attribute uses `major × 1,000,000 + minor × 1,000 + patch`, so v0.2.11 is `2011` and v0.3.8 is `3008` without treating a semantic version as a decimal number.
+Integration Version is an enabled diagnostic sensor that displays the installed semantic release, currently `0.3.9`, and remains available when TCX cloud data is unavailable. Its numeric `version_code` attribute uses `major × 1,000,000 + minor × 1,000 + patch`, so v0.2.11 is `2011` and v0.3.9 is `3009` without treating a semantic version as a decimal number.
 
 The `tcx_direct.start_pump_at_speed` action targets the Pump Power switch and accepts
 an `rpm` value. It confirms the persistent filtration preset before starting a

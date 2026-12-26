@@ -43,6 +43,7 @@ from .const import (
     SHADOW_RATE_LIMIT_MAX_INTERVAL,
     SHADOW_RATE_LIMIT_RECOVERY_SECONDS,
     SHADOW_RATE_LIMIT_RECOVERY_SUCCESSES,
+    SPEED_PRESET_SNAPSHOT_TIMEOUT,
     TOKEN_REFRESH_MARGIN,
     WATCHDOG_RESUBSCRIBE_TIMEOUT,
     WEBSOCKET_STALE_SECONDS,
@@ -317,6 +318,12 @@ def _find_speed_preset(speed_list: Any, app: str) -> dict[str, Any] | None:
         if _norm(str(preset.get("app", ""))) == wanted:
             return preset
     return None
+
+
+def _reported_speed_list(reported: dict[str, Any] | None) -> list[Any] | None:
+    """Return a copy of the ECM preset list when this response contains it."""
+    speed_list = _mapping(_mapping(reported).get("ecm0")).get("spdList")
+    return deepcopy(speed_list) if isinstance(speed_list, list) else None
 
 
 def _pool_filtration_preset_speed(reported: dict[str, Any]) -> float | None:
@@ -834,6 +841,8 @@ class TCXClient:
         self._stopping = False
         self._reconnect_requested = asyncio.Event()
         self._authorization_snapshot_event = asyncio.Event()
+        self._speed_preset_snapshot: list[Any] | None = None
+        self._speed_preset_snapshot_event = asyncio.Event()
         self._auth_lock = asyncio.Lock()
         self._shadow_lock = asyncio.Lock()
         self._control_lock = asyncio.Lock()
@@ -1729,6 +1738,43 @@ class TCXClient:
         async with self._control_lock:
             await self._async_set_pool_filtration_preset_locked(speed)
 
+    async def _async_fresh_speed_presets(self) -> list[Any]:
+        """Return the controller's current preset list, never the cached copy.
+
+        Both reads are read-only. If neither returns a list, raise before any
+        preset is written.
+        """
+        ws = self._ws
+        if ws is None or ws.closed or not self.websocket_connected:
+            raise TCXConnectionError(
+                "TCX WebSocket is not connected; pool filtration preset command was not sent"
+            )
+        self._speed_preset_snapshot = None
+        self._speed_preset_snapshot_event.clear()
+        try:
+            await self._send_authorization_subscribe(ws)
+            await asyncio.wait_for(
+                self._speed_preset_snapshot_event.wait(),
+                timeout=SPEED_PRESET_SNAPSHOT_TIMEOUT,
+            )
+        except (asyncio.TimeoutError, aiohttp.ClientError, ConnectionError, RuntimeError) as err:
+            _LOGGER.debug("No TCX WebSocket preset snapshot; trying REST: %s", err)
+        if self._speed_preset_snapshot is not None:
+            return self._speed_preset_snapshot
+
+        try:
+            speed_list = _reported_speed_list(_collect_reported(await self.async_get_shadow()))
+        except TCXError as err:
+            raise TCXConnectionError(
+                "Unable to read the current TCX speed presets; no preset was changed"
+            ) from err
+        if speed_list is None:
+            raise TCXConnectionError(
+                "TCX did not report its current speed presets; no preset was changed"
+            )
+        await self._notify_state("shadow")
+        return speed_list
+
     async def _async_set_pool_filtration_preset_locked(self, speed: float) -> None:
         """Set the Pool preset while the caller holds the control lock."""
         controller = _find_filter_controller(self.reported)
@@ -1756,6 +1802,19 @@ class TCXClient:
                 f"Pump speed must be between {minimum:.0f} and {maximum:.0f} RPM"
             )
 
+        current = _coerce_number(pool_filtration.get("speed"))
+        if current is not None and round(current) == requested:
+            return
+
+        # The TCX stores its presets as one list, so changing Pool Filtration also
+        # sends Spa Filtration and Waterfall. Start from the controller's current
+        # list so an app edit that HA missed is never written back to its old value.
+        speed_list = await self._async_fresh_speed_presets()
+        pool_filtration = _find_speed_preset(speed_list, "BD1_F")
+        if pool_filtration is None:
+            raise TCXControlUnsupported(
+                "This TCX controller did not report a BD1_F Pool Filtration preset"
+            )
         current = _coerce_number(pool_filtration.get("speed"))
         if current is not None and round(current) == requested:
             return
@@ -2312,6 +2371,10 @@ class TCXClient:
                             self.authorization_snapshot_count += 1
                             self.last_authorization_snapshot_at = self.last_ws_message_at
                             self._authorization_snapshot_event.set()
+                            speed_list = _reported_speed_list(reported)
+                            if speed_list is not None:
+                                self._speed_preset_snapshot = speed_list
+                                self._speed_preset_snapshot_event.set()
 
                         is_state_message = reported is not None or payload_state is not None
                         if is_state_message:
