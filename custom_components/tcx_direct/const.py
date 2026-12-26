@@ -18,7 +18,7 @@ def encode_version_code(version: str) -> int:
     return major * 1_000_000 + minor * 1_000 + patch
 
 
-VERSION = "0.3.8"
+VERSION = "0.3.9"
 VERSION_CODE = encode_version_code(VERSION)
 
 ATTR_RPM = "rpm"
@@ -85,6 +85,8 @@ BOOTSTRAP_SUBSCRIBE_INTERVAL = 3
 BOOTSTRAP_SUBSCRIBE_ATTEMPTS = 4
 CONTROL_CONFIRM_TIMEOUT = 15
 POOL_FILTRATION_CONFIRM_TIMEOUT = 45
+# Wait for a complete preset list before rewriting it; REST is the fallback.
+SPEED_PRESET_SNAPSHOT_TIMEOUT = 10
 PUMP_POWER_CONFIRM_TIMEOUT = 45
 PUMP_SPEED_CONFIRM_TIMEOUT = 45
 POST_PRIME_SYNC_INTERVAL = 5

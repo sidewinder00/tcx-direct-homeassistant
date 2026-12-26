@@ -13,7 +13,14 @@ from custom_components.tcx_direct.const import (
 
 
 def make_client() -> api.TCXClient:
-    return api.TCXClient(object(), "user@example.com", "password", "device")
+    client = api.TCXClient(object(), "user@example.com", "password", "device")
+
+    # These tests hold current state; test_fresh_speed_presets.py covers the read.
+    async def current_presets() -> list[object]:
+        return client.reported["ecm0"]["spdList"]
+
+    client._async_fresh_speed_presets = current_presets  # type: ignore[method-assign]
+    return client
 
 
 def post_prime_client(filter_key: str = "filt0") -> api.TCXClient:
